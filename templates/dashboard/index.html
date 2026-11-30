@@ -559,12 +559,12 @@
           <div class="form-row-3">
             <div class="form-group"><label>Occupation <span>*</span></label><input class="form-control" id="hf-occ" value="Software Developer" oninput="syncFormToPayloadBox()"/></div>
             <div class="form-group"><label>Location Address <span>*</span></label><input class="form-control" id="hf-address" value="Nilambur, Kerala, India" oninput="syncFormToPayloadBox()"/></div>
-            <div class="form-group"><label>Photo URL (or upload file below)</label><input class="form-control" id="hf-photo-url" value="https://example.com/photo.jpg" oninput="syncFormToPayloadBox()"/></div>
+            <div class="form-group"><label>Photo URLs (comma-separated or upload files below)</label><input class="form-control" id="hf-photo-url" value="https://example.com/photo1.jpg, https://example.com/photo2.jpg" oninput="syncFormToPayloadBox()"/></div>
           </div>
           <div class="form-row-3">
             <div class="form-group"><label>GPS Latitude</label><input class="form-control" id="hf-latitude" type="number" step="any" value="11.123456" oninput="syncFormToPayloadBox()"/></div>
             <div class="form-group"><label>GPS Longitude</label><input class="form-control" id="hf-longitude" type="number" step="any" value="76.123456" oninput="syncFormToPayloadBox()"/></div>
-            <div class="form-group"><label>📸 Upload House Photo (from Mobile/PC)</label><input type="file" class="form-control" id="hf-file-house" accept="image/*"/></div>
+            <div class="form-group"><label>📸 Upload House Photos (Multiple)</label><input type="file" class="form-control" id="hf-file-house" multiple accept="image/*"/></div>
           </div>
           <div style="display:flex;justify-content:flex-end;margin-top:14px">
             <button type="button" class="btn btn-success" onclick="goToWizardStep(2)">Next: 02 Family Members →</button>
@@ -718,12 +718,12 @@
             <div class="form-group"><label>If yes, Public Land Location</label>
               <input class="form-control" id="hf-pub-loc" value="Near community hall" oninput="syncFormToPayloadBox()"/>
             </div>
-            <div class="form-group"><label>📸 Upload Public Land Photo</label>
-              <input type="file" class="form-control" id="hf-file-pub-land" accept="image/*"/>
+            <div class="form-group"><label>📸 Upload Public Land Photos (Multiple)</label>
+              <input type="file" class="form-control" id="hf-file-pub-land" multiple accept="image/*"/>
             </div>
           </div>
-          <div class="form-group"><label>Public Land Photo URL (auto-replaced if file uploaded above)</label>
-            <input class="form-control" id="hf-pub-photo-url" value="https://example.com/public-land.jpg" oninput="syncFormToPayloadBox()"/>
+          <div class="form-group"><label>Public Land Photo URLs (comma-separated, auto-replaced if files uploaded)</label>
+            <input class="form-control" id="hf-pub-photo-url" value="https://example.com/public-land1.jpg, https://example.com/public-land2.jpg" oninput="syncFormToPayloadBox()"/>
           </div>
           <div class="divider"></div>
           <div class="form-row-3">
@@ -733,12 +733,12 @@
             <div class="form-group"><label>If yes, Vacant Property Location</label>
               <input class="form-control" id="hf-vac-loc" value="Near main road" oninput="syncFormToPayloadBox()"/>
             </div>
-            <div class="form-group"><label>📸 Upload Vacant Property Photo</label>
-              <input type="file" class="form-control" id="hf-file-vac-prop" accept="image/*"/>
+            <div class="form-group"><label>📸 Upload Vacant Property Photos (Multiple)</label>
+              <input type="file" class="form-control" id="hf-file-vac-prop" multiple accept="image/*"/>
             </div>
           </div>
-          <div class="form-group"><label>Vacant Property Photo URL (auto-replaced if file uploaded above)</label>
-            <input class="form-control" id="hf-vac-photo-url" value="https://example.com/property.jpg" oninput="syncFormToPayloadBox()"/>
+          <div class="form-group"><label>Vacant Property Photo URLs (comma-separated, auto-replaced if files uploaded)</label>
+            <input class="form-control" id="hf-vac-photo-url" value="https://example.com/property1.jpg, https://example.com/property2.jpg" oninput="syncFormToPayloadBox()"/>
           </div>
           <div class="form-group"><label>Do people dump waste there?</label>
             <select class="form-control" id="hf-waste-dumped" onchange="syncFormToPayloadBox()"><option value="false">No</option><option value="true">Yes</option></select>
@@ -2057,7 +2057,10 @@ function getSampleSurveyPayload() {
         education: "Degree",
         occupation: "Software Developer",
         willing_to_donate_blood: true,
-        photo_url: "https://example.com/photo.jpg",
+        photo_url: [
+          "https://example.com/photo1.jpg",
+          "https://example.com/photo2.jpg"
+        ],
         location: {
           latitude: 11.123456,
           longitude: 76.123456,
@@ -2120,9 +2123,15 @@ function getSampleSurveyPayload() {
       property_and_public_spaces: {
         has_vacant_public_land: true,
         public_land_location: "Near community hall",
-        public_land_photo_url: "https://example.com/public-land.jpg",
+        public_land_photo_url: [
+          "https://example.com/public-land1.jpg",
+          "https://example.com/public-land2.jpg"
+        ],
         has_vacant_house_or_land_nearby: true,
-        vacant_property_photo_url: "https://example.com/property.jpg",
+        vacant_property_photo_url: [
+          "https://example.com/property1.jpg",
+          "https://example.com/property2.jpg"
+        ],
         vacant_property_location: "Near main road",
         is_waste_dumped_in_vacant_land: false
       },
@@ -2318,7 +2327,7 @@ function syncFormToPayloadBox() {
     education: document.getElementById('hf-edu').value,
     occupation: document.getElementById('hf-occ').value,
     willing_to_donate_blood: document.getElementById('hf-donate').value === 'true',
-    photo_url: document.getElementById('hf-photo-url').value,
+    photo_url: document.getElementById('hf-photo-url').value.split(',').map(x => x.trim()).filter(Boolean),
     location: {
       latitude: parseFloat(document.getElementById('hf-latitude').value || '0'),
       longitude: parseFloat(document.getElementById('hf-longitude').value || '0'),
@@ -2387,9 +2396,9 @@ function syncFormToPayloadBox() {
   s.property_and_public_spaces = {
     has_vacant_public_land: document.getElementById('hf-has-pub-land')?.value !== 'false',
     public_land_location: document.getElementById('hf-pub-loc').value,
-    public_land_photo_url: document.getElementById('hf-pub-photo-url')?.value || "https://example.com/public-land.jpg",
+    public_land_photo_url: (document.getElementById('hf-pub-photo-url')?.value || "https://example.com/public-land1.jpg").split(',').map(x => x.trim()).filter(Boolean),
     has_vacant_house_or_land_nearby: document.getElementById('hf-has-vac-prop')?.value !== 'false',
-    vacant_property_photo_url: document.getElementById('hf-vac-photo-url')?.value || "https://example.com/property.jpg",
+    vacant_property_photo_url: (document.getElementById('hf-vac-photo-url')?.value || "https://example.com/property1.jpg").split(',').map(x => x.trim()).filter(Boolean),
     vacant_property_location: document.getElementById('hf-vac-loc').value,
     is_waste_dumped_in_vacant_land: document.getElementById('hf-waste-dumped')?.value === 'true',
   };
@@ -2465,18 +2474,18 @@ async function submitHomeFormInteractive() {
   }
 
   // Check if any image files were selected in Tab 1 (house_photo) or Tab 7 (public_land_photo, vacant_property_photo)
-  const houseFile = document.getElementById('hf-file-house')?.files?.[0];
-  const pubFile   = document.getElementById('hf-file-pub-land')?.files?.[0];
-  const vacFile   = document.getElementById('hf-file-vac-prop')?.files?.[0];
+  const houseFiles = document.getElementById('hf-file-house')?.files || [];
+  const pubFiles   = document.getElementById('hf-file-pub-land')?.files || [];
+  const vacFiles   = document.getElementById('hf-file-vac-prop')?.files || [];
 
   let r;
-  if (houseFile || pubFile || vacFile) {
-    // Send ONE single multipart/form-data request containing both the 8-section JSON and the image files
+  if (houseFiles.length || pubFiles.length || vacFiles.length) {
+    // Send ONE single multipart/form-data request containing both the 8-section JSON and MULTIPLE image files
     const fd = new FormData();
     fd.append('survey', JSON.stringify(payload));
-    if (houseFile) fd.append('house_photo', houseFile);
-    if (pubFile)   fd.append('public_land_photo', pubFile);
-    if (vacFile)   fd.append('vacant_property_photo', vacFile);
+    Array.from(houseFiles).forEach(f => fd.append('house_photo', f));
+    Array.from(pubFiles).forEach(f => fd.append('public_land_photo', f));
+    Array.from(vacFiles).forEach(f => fd.append('vacant_property_photo', f));
     r = await apiCall('POST', '/api/survey/houses/', fd, true);
   } else {
     // Send ONE single application/json request

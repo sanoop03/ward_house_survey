@@ -375,7 +375,7 @@ You can test this in Postman using **Method A (Raw JSON)** or **Method B (`form-
 
 ---
 
-### 5.1 Method A — Submit in Postman as Raw JSON (with URL or Base64 Image)
+### 5.1 Method A — Submit in Postman as Raw JSON (with Multiple Image URLs or Base64 Images)
 
 1. Set Method to **`POST`** and URL to **`<BASE_URL>/api/survey/houses/`**.
 2. In **Headers**, set:
@@ -402,7 +402,10 @@ You can test this in Postman using **Method A (Raw JSON)** or **Method B (`form-
       "education": "Degree",
       "occupation": "Software Developer",
       "willing_to_donate_blood": true,
-      "photo_url": "https://example.com/photo.jpg",
+      "photo_url": [
+        "https://example.com/photo1.jpg",
+        "https://example.com/photo2.jpg"
+      ],
       "location": {
         "latitude": 11.123456,
         "longitude": 76.123456,
@@ -481,10 +484,16 @@ You can test this in Postman using **Method A (Raw JSON)** or **Method B (`form-
     "property_and_public_spaces": {
       "has_vacant_public_land": true,
       "public_land_location": "Near community hall",
-      "public_land_photo_url": "https://example.com/public-land.jpg",
+      "public_land_photo_url": [
+        "https://example.com/public-land1.jpg",
+        "https://example.com/public-land2.jpg"
+      ],
 
       "has_vacant_house_or_land_nearby": true,
-      "vacant_property_photo_url": "https://example.com/property.jpg",
+      "vacant_property_photo_url": [
+        "https://example.com/property1.jpg",
+        "https://example.com/property2.jpg"
+      ],
       "vacant_property_location": "Near main road",
 
       "is_waste_dumped_in_vacant_land": false
@@ -512,26 +521,26 @@ You can test this in Postman using **Method A (Raw JSON)** or **Method B (`form-
   }
 }
 ```
-> **Tip for Base64 Camera Photos in JSON:** If the mobile app passes `"data:image/jpeg;base64,/9j/4AAQ..."` (or raw Base64) in `photo_url`, `public_land_photo_url`, or `vacant_property_photo_url`, Django automatically decodes the image, saves it into `media/house_photos/<id>/`, and returns the generated `http://.../media/house_photos/<id>/...` URL in the response!
+> **Note:** `photo_url`, `public_land_photo_url`, and `vacant_property_photo_url` accept a **list of multiple URLs or Base64 strings** `["...", "..."]` (or a single string, which is automatically converted to a list). If any element in the list is a Base64 camera image (`"data:image/jpeg;base64,/9j/4AAQ..."`), Django decodes and saves each image into `media/house_photos/<id>/` and returns the array of generated URLs.
 
 ---
 
-### 5.2 Method B — Submit in Postman as `form-data` (JSON + Image Files in One Call)
+### 5.2 Method B — Submit in Postman as `form-data` (JSON + Multiple Image Files in One Call)
 
-To upload actual image files (`JPG`/`PNG`) along with the 8-section JSON in a **single Postman request**:
+To upload **multiple image files** (`JPG`/`PNG`) for each section along with the 8-section JSON in a **single Postman request**:
 
 1. Set Method to **`POST`** and URL to **`<BASE_URL>/api/survey/houses/`**.
 2. In **Headers**, set **only**:
    - `Authorization`: `Token <FIELD_AGENT_TOKEN>`
    *(Do NOT manually set `Content-Type`; Postman sets `multipart/form-data; boundary=...` automatically).*
-3. In **Body** → select **`form-data`** and add these keys:
+3. In **Body** → select **`form-data`** and add these keys (you can select **multiple files** in Postman's file picker or repeat the same key multiple times):
 
 | Key | Type (Dropdown) | Value |
 |-----|-----------------|-------|
 | `survey` | **Text** | Paste the entire `{"survey": { ... }}` JSON string from Section 5.1 |
-| `house_photo` | **File** | Select an image file from your PC (for `household_details.photo_url`) |
-| `public_land_photo` | **File** | Select an image file from your PC (for `public_land_photo_url`) |
-| `vacant_property_photo` | **File** | Select an image file from your PC (for `vacant_property_photo_url`) |
+| `house_photo` *(or `house_photos` / `photos`)* | **File** (Multiple) | Select 1 or more house images (`house1.jpg`, `house2.jpg`, ...) |
+| `public_land_photo` *(or `public_land_photos`)* | **File** (Multiple) | Select 1 or more public land images (`pub1.jpg`, `pub2.jpg`, ...) |
+| `vacant_property_photo` *(or `vacant_property_photos`)* | **File** (Multiple) | Select 1 or more vacant property images (`vac1.jpg`, `vac2.jpg`, ...) |
 
 #### Return from API (`201 Created`)
 
@@ -559,7 +568,10 @@ To upload actual image files (`JPG`/`PNG`) along with the 8-section JSON in a **
         "education": "Degree",
         "occupation": "Software Developer",
         "willing_to_donate_blood": true,
-        "photo_url": "http://127.0.0.1:8000/media/house_photos/1/house.jpg",
+        "photo_url": [
+          "http://127.0.0.1:8000/media/house_photos/1/house1.jpg",
+          "http://127.0.0.1:8000/media/house_photos/1/house2.jpg"
+        ],
         "location": {
           "latitude": 11.123456,
           "longitude": 76.123456,
@@ -634,9 +646,15 @@ To upload actual image files (`JPG`/`PNG`) along with the 8-section JSON in a **
       "property_and_public_spaces": {
         "has_vacant_public_land": true,
         "public_land_location": "Near community hall",
-        "public_land_photo_url": "http://127.0.0.1:8000/media/house_photos/1/pub.jpg",
+        "public_land_photo_url": [
+          "http://127.0.0.1:8000/media/house_photos/1/pub1.jpg",
+          "http://127.0.0.1:8000/media/house_photos/1/pub2.jpg"
+        ],
         "has_vacant_house_or_land_nearby": true,
-        "vacant_property_photo_url": "http://127.0.0.1:8000/media/house_photos/1/vac.jpg",
+        "vacant_property_photo_url": [
+          "http://127.0.0.1:8000/media/house_photos/1/vac1.jpg",
+          "http://127.0.0.1:8000/media/house_photos/1/vac2.jpg"
+        ],
         "vacant_property_location": "Near main road",
         "is_waste_dumped_in_vacant_land": false
       },
@@ -662,30 +680,54 @@ To upload actual image files (`JPG`/`PNG`) along with the 8-section JSON in a **
       {
         "id": 1,
         "house": 1,
-        "photo": "/media/house_photos/1/house.jpg",
-        "photo_url": "http://127.0.0.1:8000/media/house_photos/1/house.jpg",
-        "caption": "House Photo",
-        "uploaded_at": "2026-11-17T21:08:14+05:30"
+        "photo": "/media/house_photos/1/house1.jpg",
+        "photo_url": "http://127.0.0.1:8000/media/house_photos/1/house1.jpg",
+        "caption": "House Photo 1",
+        "uploaded_at": "2026-11-30T11:35:00+05:30"
       },
       {
         "id": 2,
         "house": 1,
-        "photo": "/media/house_photos/1/pub.jpg",
-        "photo_url": "http://127.0.0.1:8000/media/house_photos/1/pub.jpg",
-        "caption": "Public Land Photo",
-        "uploaded_at": "2026-11-17T21:08:14+05:30"
+        "photo": "/media/house_photos/1/house2.jpg",
+        "photo_url": "http://127.0.0.1:8000/media/house_photos/1/house2.jpg",
+        "caption": "House Photo 2",
+        "uploaded_at": "2026-11-30T11:35:00+05:30"
       },
       {
         "id": 3,
         "house": 1,
-        "photo": "/media/house_photos/1/vac.jpg",
-        "photo_url": "http://127.0.0.1:8000/media/house_photos/1/vac.jpg",
-        "caption": "Vacant Property Photo",
-        "uploaded_at": "2026-11-17T21:08:14+05:30"
+        "photo": "/media/house_photos/1/pub1.jpg",
+        "photo_url": "http://127.0.0.1:8000/media/house_photos/1/pub1.jpg",
+        "caption": "Public Land Photo 1",
+        "uploaded_at": "2026-11-30T11:35:00+05:30"
+      },
+      {
+        "id": 4,
+        "house": 1,
+        "photo": "/media/house_photos/1/pub2.jpg",
+        "photo_url": "http://127.0.0.1:8000/media/house_photos/1/pub2.jpg",
+        "caption": "Public Land Photo 2",
+        "uploaded_at": "2026-11-30T11:35:00+05:30"
+      },
+      {
+        "id": 5,
+        "house": 1,
+        "photo": "/media/house_photos/1/vac1.jpg",
+        "photo_url": "http://127.0.0.1:8000/media/house_photos/1/vac1.jpg",
+        "caption": "Vacant Property Photo 1",
+        "uploaded_at": "2026-11-30T11:35:00+05:30"
+      },
+      {
+        "id": 6,
+        "house": 1,
+        "photo": "/media/house_photos/1/vac2.jpg",
+        "photo_url": "http://127.0.0.1:8000/media/house_photos/1/vac2.jpg",
+        "caption": "Vacant Property Photo 2",
+        "uploaded_at": "2026-11-30T11:35:00+05:30"
       }
     ],
-    "created_at": "2026-11-17T21:08:14+05:30",
-    "updated_at": "2026-11-17T21:08:14+05:30"
+    "created_at": "2026-11-30T11:35:00+05:30",
+    "updated_at": "2026-11-30T11:35:00+05:30"
   },
   "survey": { "...same full 8-section survey object..." }
 }
@@ -693,9 +735,9 @@ To upload actual image files (`JPG`/`PNG`) along with the 8-section JSON in a **
 
 ---
 
-### 5.3 Method C — Upload Photo Standalone (`POST /api/survey/upload-photo/`)
+### 5.3 Method C — Upload Multiple Photos Standalone (`POST /api/survey/upload-photo/`)
 
-If your mobile app wants to upload a photo immediately when captured and get back a `photo_url`:
+Upload **multiple images at once** to get back an array of `photo_urls` (`["http://...", "http://..."]`) to use in `photo_url`, `public_land_photo_url`, or `vacant_property_photo_url`:
 
 - **Method:** `POST`
 - **URL:** `<BASE_URL>/api/survey/upload-photo/`
@@ -705,24 +747,37 @@ If your mobile app wants to upload a photo immediately when captured and get bac
 
 | Key | Type | Value |
 |-----|------|-------|
-| `photo` | **File** | Select image file (`JPG`/`PNG`) |
-| `caption` | **Text** | `House Photo` |
+| `photos` *(or `photo`)* | **File** (Multiple) | Select multiple image files (`img1.jpg`, `img2.jpg`, ...) |
+| `captions` *(optional)* | **Text** (Multiple) | Optional captions (`Front View`, `Side View`) |
+| `house_id` *(optional)* | **Text** | Optional house ID to attach the photos to |
 
 - **Return from API (`201 Created`):**
 ```json
 {
-  "message": "Photo uploaded successfully.",
-  "id": 4,
-  "photo_url": "http://127.0.0.1:8000/media/house_photos/general/photo.jpg",
-  "caption": "House Photo",
-  "photo": {
-    "id": 4,
-    "house": null,
-    "photo": "/media/house_photos/general/photo.jpg",
-    "photo_url": "http://127.0.0.1:8000/media/house_photos/general/photo.jpg",
-    "caption": "House Photo",
-    "uploaded_at": "2026-11-17T21:10:00+05:30"
-  }
+  "message": "2 photo(s) uploaded successfully.",
+  "count": 2,
+  "photo_urls": [
+    "http://127.0.0.1:8000/media/house_photos/general/img1.jpg",
+    "http://127.0.0.1:8000/media/house_photos/general/img2.jpg"
+  ],
+  "photos": [
+    {
+      "id": 7,
+      "house": null,
+      "photo": "/media/house_photos/general/img1.jpg",
+      "photo_url": "http://127.0.0.1:8000/media/house_photos/general/img1.jpg",
+      "caption": "Front View",
+      "uploaded_at": "2026-11-30T11:36:00+05:30"
+    },
+    {
+      "id": 8,
+      "house": null,
+      "photo": "/media/house_photos/general/img2.jpg",
+      "photo_url": "http://127.0.0.1:8000/media/house_photos/general/img2.jpg",
+      "caption": "Side View",
+      "uploaded_at": "2026-11-30T11:36:00+05:30"
+    }
+  ]
 }
 ```
 
@@ -914,7 +969,49 @@ Returns the full house object (`id`, `field_agent`, `field_agent_name`, `survey`
 
 ## 8. House Photos APIs
 
-- **Upload Additional Photos (`POST`):** `<BASE_URL>/api/survey/houses/1/photos/` (`Body` → `form-data` → key `photos` [File], key `captions` [Text])
+### 8.1 Upload Multiple Additional Photos to a House
+- **Method:** `POST`
+- **URL:** `<BASE_URL>/api/survey/houses/1/photos/`
+- **Postman Headers:**
+  - `Authorization`: `Token <FIELD_AGENT_TOKEN>`
+- **Postman Body (`form-data`):**
+
+| Key | Type | Value |
+|-----|------|-------|
+| `photos` *(or `photo`)* | **File** (Multiple) | Select 1 or more image files (`angle1.jpg`, `angle2.jpg`, ...) |
+| `captions` *(optional)* | **Text** (Multiple) | Optional captions (`Front View`, `Back View`) |
+
+- **Return from API (`201 Created`):**
+```json
+{
+  "message": "2 photo(s) uploaded successfully.",
+  "count": 2,
+  "photo_urls": [
+    "http://127.0.0.1:8000/media/house_photos/1/angle1.jpg",
+    "http://127.0.0.1:8000/media/house_photos/1/angle2.jpg"
+  ],
+  "photos": [
+    {
+      "id": 9,
+      "house": 1,
+      "photo": "/media/house_photos/1/angle1.jpg",
+      "photo_url": "http://127.0.0.1:8000/media/house_photos/1/angle1.jpg",
+      "caption": "Front View",
+      "uploaded_at": "2026-11-30T11:37:00+05:30"
+    },
+    {
+      "id": 10,
+      "house": 1,
+      "photo": "/media/house_photos/1/angle2.jpg",
+      "photo_url": "http://127.0.0.1:8000/media/house_photos/1/angle2.jpg",
+      "caption": "Back View",
+      "uploaded_at": "2026-11-30T11:37:00+05:30"
+    }
+  ]
+}
+```
+
+### 8.2 List & Delete House Photos
 - **List Photos of a House (`GET`):** `<BASE_URL>/api/survey/houses/1/photos/`
 - **Delete Photo (`DELETE`):** `<BASE_URL>/api/survey/photos/1/` → `204 No Content`
 

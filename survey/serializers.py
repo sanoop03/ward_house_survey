@@ -61,6 +61,40 @@ class FamilyMemberSerializer(serializers.ModelSerializer):
 #  Nested Section Serializers (Haritha Kerala Survey)
 # ─────────────────────────────────────────────
 
+class MultiImageField(serializers.Field):
+    """
+    Accepts either a list of image URLs / Base64 strings ["url1", "url2"]
+    or a single string "url1" (normalized to ["url1"]) or null/empty (normalized to []).
+    """
+    def to_internal_value(self, data):
+        if data is None or data == '':
+            return []
+        if isinstance(data, str):
+            return [data.strip()] if data.strip() else []
+        if isinstance(data, list):
+            return [str(x).strip() for x in data if x is not None and str(x).strip()]
+        raise serializers.ValidationError("Expected a list of image URLs/Base64 strings or a single string.")
+
+    def to_representation(self, value):
+        if not value:
+            return []
+        if isinstance(value, list):
+            return value
+        if isinstance(value, str):
+            return [value]
+        return list(value)
+
+
+def normalize_url_list(val):
+    if not val:
+        return []
+    if isinstance(val, list):
+        return val
+    if isinstance(val, str):
+        return [val] if val.strip() else []
+    return list(val)
+
+
 class LocationSerializer(serializers.Serializer):
     latitude = serializers.DecimalField(max_digits=10, decimal_places=6, required=False, allow_null=True)
     longitude = serializers.DecimalField(max_digits=10, decimal_places=6, required=False, allow_null=True)
@@ -81,7 +115,8 @@ class HouseholdDetailsSerializer(serializers.Serializer):
     education = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True, default='')
     occupation = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True, default='')
     willing_to_donate_blood = serializers.BooleanField(required=False, default=False)
-    photo_url = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    photo_url = MultiImageField(required=False, default=list)
+    photo_urls = MultiImageField(required=False, default=list)
     location = LocationSerializer(required=False)
 
 
@@ -137,10 +172,12 @@ class HealthAccessibilitySerializer(serializers.Serializer):
 class PropertyAndPublicSpacesSerializer(serializers.Serializer):
     has_vacant_public_land = serializers.BooleanField(required=False, default=False)
     public_land_location = serializers.CharField(max_length=255, required=False, allow_blank=True, allow_null=True)
-    public_land_photo_url = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    public_land_photo_url = MultiImageField(required=False, default=list)
+    public_land_photo_urls = MultiImageField(required=False, default=list)
 
     has_vacant_house_or_land_nearby = serializers.BooleanField(required=False, default=False)
-    vacant_property_photo_url = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    vacant_property_photo_url = MultiImageField(required=False, default=list)
+    vacant_property_photo_urls = MultiImageField(required=False, default=list)
     vacant_property_location = serializers.CharField(max_length=255, required=False, allow_blank=True, allow_null=True)
 
     is_waste_dumped_in_vacant_land = serializers.BooleanField(required=False, default=False)
@@ -202,7 +239,7 @@ def build_survey_dict(obj):
             "education": obj.education,
             "occupation": obj.occupation,
             "willing_to_donate_blood": obj.willing_to_donate_blood,
-            "photo_url": obj.photo_url,
+            "photo_url": normalize_url_list(obj.photo_url),
             "location": {
                 "latitude": float(obj.latitude) if obj.latitude is not None else None,
                 "longitude": float(obj.longitude) if obj.longitude is not None else None,
@@ -260,9 +297,9 @@ def build_survey_dict(obj):
         "property_and_public_spaces": {
             "has_vacant_public_land": obj.has_vacant_public_land,
             "public_land_location": obj.public_land_location,
-            "public_land_photo_url": obj.public_land_photo_url,
+            "public_land_photo_url": normalize_url_list(obj.public_land_photo_url),
             "has_vacant_house_or_land_nearby": obj.has_vacant_house_or_land_nearby,
-            "vacant_property_photo_url": obj.vacant_property_photo_url,
+            "vacant_property_photo_url": normalize_url_list(obj.vacant_property_photo_url),
             "vacant_property_location": obj.vacant_property_location,
             "is_waste_dumped_in_vacant_land": obj.is_waste_dumped_in_vacant_land,
         },
@@ -383,13 +420,16 @@ class HouseSurveyCreateUpdateSerializer(serializers.Serializer):
                 'family_head_name', 'residence_name', 'residence_type',
                 'house_name', 'house_number', 'house_number_type',
                 'phone_number', 'blood_group', 'age', 'gender',
-                'education', 'occupation', 'willing_to_donate_blood', 'photo_url',
+                'education', 'occupation', 'willing_to_donate_blood',
             ]:
                 if field in hd:
                     val = hd[field]
                     if field in ('residence_name', 'house_name', 'phone_number', 'blood_group', 'gender', 'education', 'occupation') and val is None:
                         val = ''
                     setattr(instance, field, val)
+            if 'photo_url' in hd or 'photo_urls' in hd:
+                urls = normalize_url_list(hd.get('photo_url')) + normalize_url_list(hd.get('photo_urls'))
+                instance.photo_url = list(dict.fromkeys(urls))
             loc = hd.get('location')
             if loc is not None:
                 if 'latitude' in loc:
@@ -462,12 +502,18 @@ class HouseSurveyCreateUpdateSerializer(serializers.Serializer):
         pps = validated_data.get('property_and_public_spaces')
         if pps is not None:
             for f in [
-                'has_vacant_public_land', 'public_land_location', 'public_land_photo_url',
-                'has_vacant_house_or_land_nearby', 'vacant_property_photo_url',
+                'has_vacant_public_land', 'public_land_location',
+                'has_vacant_house_or_land_nearby',
                 'vacant_property_location', 'is_waste_dumped_in_vacant_land',
             ]:
                 if f in pps:
                     setattr(instance, f, pps[f])
+            if 'public_land_photo_url' in pps or 'public_land_photo_urls' in pps:
+                pub_urls = normalize_url_list(pps.get('public_land_photo_url')) + normalize_url_list(pps.get('public_land_photo_urls'))
+                instance.public_land_photo_url = list(dict.fromkeys(pub_urls))
+            if 'vacant_property_photo_url' in pps or 'vacant_property_photo_urls' in pps:
+                vac_urls = normalize_url_list(pps.get('vacant_property_photo_url')) + normalize_url_list(pps.get('vacant_property_photo_urls'))
+                instance.vacant_property_photo_url = list(dict.fromkeys(vac_urls))
 
         # 10. domestic_animals
         da = validated_data.get('domestic_animals')

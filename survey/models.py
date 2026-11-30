@@ -37,7 +37,7 @@ class HouseSurvey(models.Model):
     education = models.CharField(max_length=100, blank=True, default='')
     occupation = models.CharField(max_length=100, blank=True, default='')
     willing_to_donate_blood = models.BooleanField(default=False)
-    photo_url = models.URLField(max_length=500, blank=True, null=True)
+    photo_url = models.JSONField(default=list, blank=True, help_text="List of house photo URLs")
 
     # Location (household_details.location)
     latitude = models.DecimalField(max_digits=10, decimal_places=6, null=True, blank=True)
@@ -82,10 +82,10 @@ class HouseSurvey(models.Model):
     # ── 9. Property & Public Spaces (property_and_public_spaces) ──
     has_vacant_public_land = models.BooleanField(default=False)
     public_land_location = models.CharField(max_length=255, blank=True, null=True)
-    public_land_photo_url = models.URLField(max_length=500, blank=True, null=True)
+    public_land_photo_url = models.JSONField(default=list, blank=True, help_text="List of public land photo URLs")
 
     has_vacant_house_or_land_nearby = models.BooleanField(default=False)
-    vacant_property_photo_url = models.URLField(max_length=500, blank=True, null=True)
+    vacant_property_photo_url = models.JSONField(default=list, blank=True, help_text="List of vacant property photo URLs")
     vacant_property_location = models.CharField(max_length=255, blank=True, null=True)
 
     is_waste_dumped_in_vacant_land = models.BooleanField(default=False)
