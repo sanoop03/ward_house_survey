@@ -1451,6 +1451,25 @@
         <div class="card-header open" onclick="toggleCard(this)">
           <span class="method-badge method-GET">GET</span>
           <div>
+            <div class="endpoint-path">/api/survey/export-csv/</div>
+            <div class="card-title-text">Generate CSV file of house survey data &amp; get download link for Android app</div>
+          </div>
+          <span class="card-chevron">▼</span>
+        </div>
+        <div class="card-body open">
+          <div class="info-note">Creates a UTF-8 CSV file in <strong>media/exports/</strong> (Admin = all houses, Field Agent = own houses) and returns <code>download_url</code> for the Android app.</div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+            <button class="btn btn-success" onclick="exportCsvReport()">📊 Generate CSV &amp; Get Download Link</button>
+            <div id="csv-download-btn-wrap"></div>
+          </div>
+          <div id="csv-export-response"></div>
+        </div>
+      </div>
+
+      <div class="api-card" style="grid-column:1/-1">
+        <div class="card-header open" onclick="toggleCard(this)">
+          <span class="method-badge method-GET">GET</span>
+          <div>
             <div class="endpoint-path">/api/survey/admin/report/</div>
             <div class="card-title-text">Full report — all houses with photos and family members</div>
           </div>
@@ -2032,6 +2051,23 @@ async function adminReport() {
   setLoading(btn, false);
   renderResponse('report-response', r);
   if (r.ok) toast(`Report loaded — ${r.data.total_houses} houses`, 'success');
+}
+
+// Export CSV & Download Link
+async function exportCsvReport() {
+  const btn = getBtn(); setLoading(btn, true);
+  const r = await apiCall('GET', '/api/survey/export-csv/');
+  setLoading(btn, false);
+  renderResponse('csv-export-response', r);
+  const wrap = document.getElementById('csv-download-btn-wrap');
+  if (r.ok && r.data.download_url) {
+    toast(`CSV created (${r.data.total_houses} houses)!`, 'success');
+    if (wrap) {
+      wrap.innerHTML = `<a href="${r.data.download_url}" target="_blank" class="btn btn-primary" style="text-decoration:none">⬇️ Download ${r.data.file_name}</a>`;
+    }
+  } else {
+    toast('Failed to generate CSV', 'error');
+  }
 }
 
 // ═══════════════════════════════════════════

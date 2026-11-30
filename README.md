@@ -1017,8 +1017,9 @@ Returns the full house object (`id`, `field_agent`, `field_agent_name`, `survey`
 
 ---
 
-## 9. Admin Full Report API
+## 9. Admin Full Report & CSV Export APIs
 
+### 9.1 Admin Full JSON Report
 - **Method:** `GET`
 - **URL:** `<BASE_URL>/api/survey/admin/report/`
 - **Postman Headers:**
@@ -1039,6 +1040,47 @@ Returns the full house object (`id`, `field_agent`, `field_agent_name`, `survey`
     }
   ]
 }
+```
+
+---
+
+### 9.2 Generate CSV File & Get Download Link for Android App
+Creates a `.csv` file of house survey data inside `media/exports/` (Admin exports **all houses** or filters via `?agent_id=<id>`; Field Agent exports **their own uploaded houses**) and returns a ready-to-download `download_url` for the Android app.
+
+- **Method:** `GET` *(or `POST`)*
+- **URL:** `<BASE_URL>/api/survey/export-csv/`
+- **Postman Headers:**
+  - `Authorization`: `Token <ADMIN_OR_AGENT_TOKEN>`
+- **Optional Query Parameter:**
+  - `?agent_id=2` *(Admin only — filter CSV to a specific field agent)*
+  - `?direct=true` *(Directly streams the `.csv` file attachment instead of returning JSON)*
+
+- **Return from API (`200 OK`):**
+```json
+{
+  "message": "CSV file generated successfully.",
+  "total_houses": 3,
+  "file_name": "house_surveys_20261130_115800.csv",
+  "download_url": "http://127.0.0.1:8000/api/survey/download-csv/house_surveys_20261130_115800.csv/",
+  "media_download_url": "http://127.0.0.1:8000/media/exports/house_surveys_20261130_115800.csv"
+}
+```
+
+#### How Android Downloads the CSV File Using `download_url`
+1. Android calls `GET /api/survey/export-csv/` with `Authorization: Token <token>`.
+2. Android reads `response.download_url` (e.g. `https://ward-house-survey.onrender.com/api/survey/download-csv/house_surveys_20261130_115800.csv/`) and passes it to Android's `DownloadManager` or opens it in a browser intent:
+
+```kotlin
+// Using Android DownloadManager:
+val request = DownloadManager.Request(Uri.parse(response.download_url))
+    .setTitle(response.file_name)
+    .setDescription("Downloading House Survey CSV...")
+    .setMimeType("text/csv")
+    .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+    .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, response.file_name)
+
+val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+dm.enqueue(request)
 ```
 
 ---

@@ -8,6 +8,8 @@ from .views import (
     FamilyMemberListCreateView,
     FamilyMemberDetailView,
     AdminFullReportView,
+    ExportHouseSurveyCSVView,
+    DownloadGeneratedCSVView,
 )
 
 urlpatterns = [
@@ -20,7 +22,7 @@ urlpatterns = [
     path('houses/<int:pk>/', HouseSurveyDetailView.as_view(), name='house-detail'),
     path('surveys/<int:pk>/', HouseSurveyDetailView.as_view(), name='survey-detail'),
 
-    # Photo Uploads (standalone to get photo_url, or attached to a house)
+    # Photo Uploads (standalone to get photo_urls, or attached to a house)
     path('upload-photo/', StandalonePhotoUploadView.as_view(), name='standalone-photo-upload'),
     path('houses/<int:pk>/photos/', HousePhotoUploadView.as_view(), name='house-photos'),
     path('photos/<int:pk>/', HousePhotoDeleteView.as_view(), name='photo-delete'),
@@ -31,4 +33,8 @@ urlpatterns = [
 
     # Admin Full Report
     path('admin/report/', AdminFullReportView.as_view(), name='admin-report'),
+
+    # CSV Export & Download Link for Android App
+    path('export-csv/', ExportHouseSurveyCSVView.as_view(), name='export-csv'),
+    path('download-csv/<str:filename>/', DownloadGeneratedCSVView.as_view(), name='download-csv'),
 ]

@@ -1,10 +1,15 @@
 import base64
+import csv
+import os
 import uuid
+from datetime import datetime
+from django.conf import settings
 from django.core.files.base import ContentFile
+from django.http import FileResponse, HttpResponse
 from rest_framework import status
 from rest_framework.views import APIView
 from rest_framework.response import Response
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAuthenticated, AllowAny
 from rest_framework.parsers import MultiPartParser, FormParser, JSONParser
 
 from .models import HouseSurvey, HousePhoto, FamilyMember
@@ -491,4 +496,200 @@ class AdminFullReportView(APIView):
                 "total_houses": houses.count(),
                 "houses": serializer.data,
             }
+        )
+
+
+# ─────────────────────────────────────────────
+#  Generate CSV & Return Download Link for Android App
+#  GET / POST /api/survey/export-csv/
+#  GET        /api/survey/download-csv/<filename>/
+# ─────────────────────────────────────────────
+
+class ExportHouseSurveyCSVView(APIView):
+    """
+    Creates a CSV file of house survey records inside media/exports/
+    and returns a download_url for the Android application.
+    - Admin: exports all houses (or filter by ?agent_id=<id>)
+    - Field Agent: exports their own uploaded houses
+    """
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return self._generate_csv(request)
+
+    def post(self, request):
+        return self._generate_csv(request)
+
+    def _generate_csv(self, request):
+        if request.user.role == 'admin':
+            houses = HouseSurvey.objects.all().select_related('field_agent').prefetch_related('photos', 'family_members')
+            agent_id = request.query_params.get('agent_id') or request.data.get('agent_id')
+            if agent_id:
+                houses = houses.filter(field_agent_id=agent_id)
+        else:
+            houses = HouseSurvey.objects.filter(field_agent=request.user).select_related('field_agent').prefetch_related('photos', 'family_members')
+
+        export_dir = os.path.join(settings.MEDIA_ROOT, 'exports')
+        os.makedirs(export_dir, exist_ok=True)
+
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        filename = f"house_surveys_{timestamp}.csv"
+        filepath = os.path.join(export_dir, filename)
+
+        headers = [
+            'Survey ID', 'Field Agent', 'Language', 'Created At',
+            # Section 1: Household Details
+            'Family Head Name', 'Residence Name', 'Residence Type',
+            'House Name', 'House Number', 'House Number Type',
+            'Phone Number', 'Blood Group', 'Age', 'Gender',
+            'Education', 'Occupation', 'Willing to Donate Blood',
+            'Latitude', 'Longitude', 'Address', 'House Photo URLs',
+            # Section 2: Family Members
+            'Total Family Members', 'Family Members Details',
+            # Section 3: Retired Govt Employee, Agriculture & Water
+            'Has Retired Govt Employee', 'Retired Department', 'Retired Sector', 'Retired Designation',
+            'Currently Farming', 'Interested in Farming',
+            'Water Sources', 'Other Water Source', 'Needs Pipeline Connection',
+            # Section 4: Waste Management
+            'Organic Waste Method', 'Other Waste Method', 'Hands Over to Haritha Karma Sena',
+            # Section 5: Green Energy & EV
+            'Has Solar', 'Interested in Installing Solar',
+            'Has EV', 'EV Vehicle Types', 'Interested in EV', 'Other Green Initiatives',
+            # Section 6: Health & Accessibility
+            'Has Differently Abled Person', 'Has Bedridden Patient',
+            'Is Haritha Bhavan', 'Interested in Haritha Bhavan Scheme', 'Uses Diapers',
+            # Section 7: Property & Public Spaces
+            'Has Vacant Public Land', 'Public Land Location', 'Public Land Photo URLs',
+            'Has Vacant Property Nearby', 'Vacant Property Location', 'Vacant Property Photo URLs',
+            'Is Waste Dumped in Vacant Land',
+            # Section 8: Domestic Animals, Entrepreneurship & Feedback
+            'Has Domestic Animals', 'Chicken Count', 'Cow Count', 'Goat Count', 'Buffalo Count',
+            'Has Existing Business', 'Interested in Home Business', 'Business Details',
+            'Suggestions / Feedback',
+        ]
+
+        with open(filepath, mode='w', newline='', encoding='utf-8-sig') as csvfile:
+            writer = csv.writer(csvfile)
+            writer.writerow(headers)
+
+            for h in houses:
+                members_list = [
+                    f"{m.name} (Age:{m.age}, {m.gender}, BG:{m.blood_group}, Donate:{'Yes' if m.willing_to_donate_blood else 'No'}, Edu:{m.education}, Occ:{m.occupation})"
+                    for m in h.family_members.all()
+                ]
+                animals = h.animals if isinstance(h.animals, dict) else {}
+                writer.writerow([
+                    h.id,
+                    h.field_agent.username if h.field_agent else '',
+                    h.language,
+                    h.created_at.strftime('%Y-%m-%d %H:%M:%S') if h.created_at else '',
+                    # Section 1
+                    h.family_head_name,
+                    h.residence_name,
+                    h.residence_type,
+                    h.house_name,
+                    h.house_number,
+                    h.house_number_type,
+                    h.phone_number,
+                    h.blood_group,
+                    h.age if h.age is not None else '',
+                    h.gender,
+                    h.education,
+                    h.occupation,
+                    'Yes' if h.willing_to_donate_blood else 'No',
+                    h.latitude if h.latitude is not None else '',
+                    h.longitude if h.longitude is not None else '',
+                    h.address,
+                    ' | '.join(normalize_url_list(h.photo_url)),
+                    # Section 2
+                    len(members_list),
+                    ' ; '.join(members_list),
+                    # Section 3
+                    'Yes' if h.has_retired_employee else 'No',
+                    h.retired_department or '',
+                    h.retired_sector or '',
+                    h.retired_designation or '',
+                    'Yes' if h.currently_farming else 'No',
+                    'Yes' if h.interested_in_farming else 'No',
+                    ', '.join(h.water_sources or []),
+                    h.other_water_source or '',
+                    'Yes' if h.needs_pipeline_connection else 'No',
+                    # Section 4
+                    h.organic_waste_method or '',
+                    h.other_waste_method or '',
+                    'Yes' if h.hands_over_non_organic_waste_to_haritha_karma_sena else 'No',
+                    # Section 5
+                    'Yes' if h.has_solar else 'No',
+                    'Yes' if h.interested_in_installing_solar else 'No',
+                    'Yes' if h.has_ev else 'No',
+                    ', '.join(h.ev_vehicle_types or []),
+                    'Yes' if h.interested_in_ev else 'No',
+                    h.other_green_initiatives or '',
+                    # Section 6
+                    'Yes' if h.has_differently_abled_person else 'No',
+                    'Yes' if h.has_bedridden_patient else 'No',
+                    'Yes' if h.is_haritha_bhavan else 'No',
+                    'Yes' if h.interested_in_haritha_bhavan_scheme else 'No',
+                    'Yes' if h.uses_diapers else 'No',
+                    # Section 7
+                    'Yes' if h.has_vacant_public_land else 'No',
+                    h.public_land_location or '',
+                    ' | '.join(normalize_url_list(h.public_land_photo_url)),
+                    'Yes' if h.has_vacant_house_or_land_nearby else 'No',
+                    h.vacant_property_location or '',
+                    ' | '.join(normalize_url_list(h.vacant_property_photo_url)),
+                    'Yes' if h.is_waste_dumped_in_vacant_land else 'No',
+                    # Section 8
+                    'Yes' if h.has_animals else 'No',
+                    animals.get('chicken', 0),
+                    animals.get('cow', 0),
+                    animals.get('goat', 0),
+                    animals.get('buffalo', 0),
+                    'Yes' if h.has_existing_business else 'No',
+                    'Yes' if h.interested_in_starting_home_business else 'No',
+                    h.business_details or '',
+                    h.suggestions or '',
+                ])
+
+        # If ?direct=true is requested, immediately stream the file download
+        if request.query_params.get('direct') == 'true':
+            return FileResponse(
+                open(filepath, 'rb'),
+                as_attachment=True,
+                filename=filename,
+                content_type='text/csv; charset=utf-8',
+            )
+
+        download_url = request.build_absolute_uri(f"/api/survey/download-csv/{filename}/")
+        media_url = request.build_absolute_uri(f"{settings.MEDIA_URL}exports/{filename}")
+
+        return Response(
+            {
+                "message": "CSV file generated successfully.",
+                "total_houses": houses.count(),
+                "file_name": filename,
+                "download_url": download_url,
+                "media_download_url": media_url,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class DownloadGeneratedCSVView(APIView):
+    """
+    Streams the generated CSV file as a downloadable attachment for Android DownloadManager / Browser.
+    GET /api/survey/download-csv/<filename>/
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request, filename):
+        safe_name = os.path.basename(filename)
+        filepath = os.path.join(settings.MEDIA_ROOT, 'exports', safe_name)
+        if not os.path.exists(filepath):
+            return Response({"error": "CSV file not found."}, status=status.HTTP_404_NOT_FOUND)
+        return FileResponse(
+            open(filepath, 'rb'),
+            as_attachment=True,
+            filename=safe_name,
+            content_type='text/csv; charset=utf-8',
         )
