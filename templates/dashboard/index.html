@@ -1470,6 +1470,31 @@
         <div class="card-header open" onclick="toggleCard(this)">
           <span class="method-badge method-GET">GET</span>
           <div>
+            <div class="endpoint-path">/api/survey/admin/backup/?type=full|db|sql|images</div>
+            <div class="card-title-text">Database (SQLite / SQL) &amp; Uploaded Images Full Backup Download (Admin only)</div>
+          </div>
+          <span class="card-chevron">▼</span>
+        </div>
+        <div class="card-body open">
+          <div class="info-note"><strong>Admin token required.</strong> Generates a consistent SQLite snapshot (<code>db.sqlite3</code>), SQL dump (<code>database_dump.sql</code>), and all uploaded images (<code>house_photos/</code>) with a signed 30-minute download link.</div>
+          <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:10px">
+            <select class="form-control" id="backup-type" style="max-width:280px">
+              <option value="full">📦 Full Backup ZIP (DB + SQL + Images)</option>
+              <option value="db">🗄️ SQLite Database Only (.sqlite3)</option>
+              <option value="sql">📄 SQL Dump Only (.sql)</option>
+              <option value="images">🖼️ Uploaded Images Only (.zip)</option>
+            </select>
+            <button class="btn btn-primary" onclick="generateAdminBackup()">💾 Generate Backup &amp; Download Link</button>
+            <div id="backup-download-btn-wrap"></div>
+          </div>
+          <div id="backup-export-response"></div>
+        </div>
+      </div>
+
+      <div class="api-card" style="grid-column:1/-1">
+        <div class="card-header open" onclick="toggleCard(this)">
+          <span class="method-badge method-GET">GET</span>
+          <div>
             <div class="endpoint-path">/api/survey/admin/report/</div>
             <div class="card-title-text">Full report — all houses with photos and family members</div>
           </div>
@@ -2067,6 +2092,24 @@ async function exportCsvReport() {
     }
   } else {
     toast('Failed to generate CSV', 'error');
+  }
+}
+
+// Admin Backup: SQL DB & Images Download
+async function generateAdminBackup() {
+  const btn = getBtn(); setLoading(btn, true);
+  const type = document.getElementById('backup-type').value;
+  const r = await apiCall('GET', `/api/survey/admin/backup/?type=${encodeURIComponent(type)}`);
+  setLoading(btn, false);
+  renderResponse('backup-export-response', r);
+  const wrap = document.getElementById('backup-download-btn-wrap');
+  if (r.ok && r.data.download_url) {
+    toast(`Backup ready (${r.data.file_name})!`, 'success');
+    if (wrap) {
+      wrap.innerHTML = `<a href="${r.data.download_url}" target="_blank" class="btn btn-success" style="text-decoration:none">⬇️ Download ${r.data.file_name}</a>`;
+    }
+  } else {
+    toast('Backup failed (Admin token required)', 'error');
   }
 }
 

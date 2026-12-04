@@ -392,11 +392,14 @@ You can test this in Postman using **Method A (Raw JSON)** or **Method B (`form-
       "family_head_name": "Sanoop",
       "residence_name": "Green Villa",
       "residence_type": "OWNED",
+      "rented_type": "Monthly",
+      "house_owner_name": "Rajan",
       "house_name": "Puthen Veedu",
       "house_number": "123",
       "house_number_type": "NEW",
       "phone_number": "+919876543210",
       "blood_group": "O+",
+      "date_of_birth": "2001-05-15",
       "age": 25,
       "gender": "M",
       "education": "Degree",
@@ -416,6 +419,7 @@ You can test this in Postman using **Method A (Raw JSON)** or **Method B (`form-
     "family_members": [
       {
         "name": "Member Name 1",
+        "date_of_birth": "1978-08-20",
         "age": 48,
         "gender": "F",
         "education": "SSLC",
@@ -425,6 +429,7 @@ You can test this in Postman using **Method A (Raw JSON)** or **Method B (`form-
       },
       {
         "name": "Member Name 2",
+        "date_of_birth": "2006-03-10",
         "age": 20,
         "gender": "M",
         "education": "Degree",
@@ -436,6 +441,7 @@ You can test this in Postman using **Method A (Raw JSON)** or **Method B (`form-
 
     "retired_government_employee": {
       "has_retired_employee": true,
+      "name": "Krishnan",
       "department": "Education",
       "sector": "GOVERNMENT",
       "designation": "Teacher"
@@ -443,7 +449,10 @@ You can test this in Postman using **Method A (Raw JSON)** or **Method B (`form-
 
     "agriculture": {
       "currently_farming": true,
-      "interested_in_farming": true
+      "farming_type": "Organic",
+      "farming_crop": "Banana, Coconut",
+      "interested_in_farming": true,
+      "interested_farming_type": "Terrace Farming"
     },
 
     "water_management": {
@@ -558,11 +567,14 @@ To upload **multiple image files** (`JPG`/`PNG`) for each section along with the
         "family_head_name": "Sanoop",
         "residence_name": "Green Villa",
         "residence_type": "OWNED",
+        "rented_type": "Monthly",
+        "house_owner_name": "Rajan",
         "house_name": "Puthen Veedu",
         "house_number": "123",
         "house_number_type": "NEW",
         "phone_number": "+919876543210",
         "blood_group": "O+",
+        "date_of_birth": "2001-05-15",
         "age": 25,
         "gender": "M",
         "education": "Degree",
@@ -582,6 +594,7 @@ To upload **multiple image files** (`JPG`/`PNG`) for each section along with the
         {
           "id": 1,
           "name": "Member Name 1",
+          "date_of_birth": "1978-08-20",
           "age": 48,
           "gender": "F",
           "education": "SSLC",
@@ -592,6 +605,7 @@ To upload **multiple image files** (`JPG`/`PNG`) for each section along with the
         {
           "id": 2,
           "name": "Member Name 2",
+          "date_of_birth": "2006-03-10",
           "age": 20,
           "gender": "M",
           "education": "Degree",
@@ -602,13 +616,17 @@ To upload **multiple image files** (`JPG`/`PNG`) for each section along with the
       ],
       "retired_government_employee": {
         "has_retired_employee": true,
+        "name": "Krishnan",
         "department": "Education",
         "sector": "GOVERNMENT",
         "designation": "Teacher"
       },
       "agriculture": {
         "currently_farming": true,
-        "interested_in_farming": true
+        "farming_type": "Organic",
+        "farming_crop": "Banana, Coconut",
+        "interested_in_farming": true,
+        "interested_farming_type": "Terrace Farming"
       },
       "water_management": {
         "water_sources": [
@@ -897,6 +915,7 @@ Returns the full house object (`id`, `field_agent`, `field_agent_name`, `survey`
 [
   {
     "name": "Member Name 3",
+    "date_of_birth": "2010-06-12",
     "age": 16,
     "gender": "F",
     "education": "Plus Two",
@@ -1082,6 +1101,53 @@ val request = DownloadManager.Request(Uri.parse(response.download_url))
 val dm = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
 dm.enqueue(request)
 ```
+
+---
+
+### 9.3 Admin Database (SQL / SQLite) & Images Backup Download *(Admin Only)*
+Creates a safe, consistent backup of your backend data (SQLite database, `.sql` dump, and all uploaded images inside `media/house_photos/`) and returns a signed `download_url` (valid for 30 minutes) — or streams the file directly with `?direct=true`.
+
+- **Method:** `GET` *(or `POST`)*
+- **URL:** `<BASE_URL>/api/survey/admin/backup/`
+- **Postman Headers:**
+  - `Authorization`: `Token <ADMIN_TOKEN>`
+- **Query Parameters:**
+
+| Parameter | Values | Description |
+|-----------|--------|-------------|
+| `type` | `full` *(default)* | Single `.zip` containing `db.sqlite3`, `database_dump.sql`, and all images in `house_photos/` |
+| `type` | `db` | Live SQLite snapshot (`db_backup_<timestamp>.sqlite3`) |
+| `type` | `sql` | Plain-text SQL dump (`database_dump_<timestamp>.sql`) |
+| `type` | `images` | `.zip` containing all uploaded images from `media/house_photos/` |
+| `direct` | `true` *(optional)* | Streams the backup file directly instead of returning JSON |
+
+- **Return from API (`200 OK`):**
+```json
+{
+  "message": "Backup created successfully.",
+  "backup_type": "full",
+  "file_name": "full_backup_20261204_153800.zip",
+  "file_size_bytes": 184320,
+  "total_houses": 3,
+  "total_images": 11,
+  "includes": [
+    "db.sqlite3",
+    "database_dump.sql",
+    "house_photos/"
+  ],
+  "link_expires_in_seconds": 1800,
+  "download_url": "http://127.0.0.1:8000/api/survey/admin/backup/download/full_backup_20261204_153800.zip/?sig=..."
+}
+```
+
+#### Examples
+- **Full Backup (DB + SQL + All Images):** `GET <BASE_URL>/api/survey/admin/backup/`
+- **SQLite Database Only:** `GET <BASE_URL>/api/survey/admin/backup/?type=db`
+- **SQL Text Dump Only:** `GET <BASE_URL>/api/survey/admin/backup/?type=sql`
+- **All Images ZIP Only:** `GET <BASE_URL>/api/survey/admin/backup/?type=images`
+- **Direct Download in Postman (Send and Download):** `GET <BASE_URL>/api/survey/admin/backup/?type=full&direct=true`
+
+> **Security Note:** Only Admin tokens can generate backups. Generated files are stored outside `/media/` in `backups/`, and the download endpoint (`GET /api/survey/admin/backup/download/<filename>/`) requires either a valid Admin `Authorization` header or the 30-minute signed `?sig=...` link.
 
 ---
 

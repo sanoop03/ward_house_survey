@@ -1,10 +1,15 @@
 import base64
 import csv
 import os
+import sqlite3
+import tempfile
 import uuid
+import zipfile
 from datetime import datetime
+from urllib.parse import quote
 from django.conf import settings
 from django.core.files.base import ContentFile
+from django.core.signing import BadSignature, SignatureExpired, TimestampSigner
 from django.http import FileResponse, HttpResponse
 from rest_framework import status
 from rest_framework.views import APIView
@@ -540,15 +545,16 @@ class ExportHouseSurveyCSVView(APIView):
             'Survey ID', 'Field Agent', 'Language', 'Created At',
             # Section 1: Household Details
             'Family Head Name', 'Residence Name', 'Residence Type',
+            'Rented Type', 'House Owner Name',
             'House Name', 'House Number', 'House Number Type',
-            'Phone Number', 'Blood Group', 'Age', 'Gender',
+            'Phone Number', 'Blood Group', 'Date of Birth', 'Age', 'Gender',
             'Education', 'Occupation', 'Willing to Donate Blood',
             'Latitude', 'Longitude', 'Address', 'House Photo URLs',
             # Section 2: Family Members
             'Total Family Members', 'Family Members Details',
             # Section 3: Retired Govt Employee, Agriculture & Water
-            'Has Retired Govt Employee', 'Retired Department', 'Retired Sector', 'Retired Designation',
-            'Currently Farming', 'Interested in Farming',
+            'Has Retired Govt Employee', 'Retired Employee Name', 'Retired Department', 'Retired Sector', 'Retired Designation',
+            'Currently Farming', 'Farming Type', 'Farming Crop', 'Interested in Farming', 'Interested Farming Type',
             'Water Sources', 'Other Water Source', 'Needs Pipeline Connection',
             # Section 4: Waste Management
             'Organic Waste Method', 'Other Waste Method', 'Hands Over to Haritha Karma Sena',
@@ -574,7 +580,7 @@ class ExportHouseSurveyCSVView(APIView):
 
             for h in houses:
                 members_list = [
-                    f"{m.name} (Age:{m.age}, {m.gender}, BG:{m.blood_group}, Donate:{'Yes' if m.willing_to_donate_blood else 'No'}, Edu:{m.education}, Occ:{m.occupation})"
+                    f"{m.name} (DOB:{m.date_of_birth.strftime('%Y-%m-%d') if m.date_of_birth else ''}, Age:{m.age}, {m.gender}, BG:{m.blood_group}, Donate:{'Yes' if m.willing_to_donate_blood else 'No'}, Edu:{m.education}, Occ:{m.occupation})"
                     for m in h.family_members.all()
                 ]
                 animals = h.animals if isinstance(h.animals, dict) else {}
@@ -587,11 +593,14 @@ class ExportHouseSurveyCSVView(APIView):
                     h.family_head_name,
                     h.residence_name,
                     h.residence_type,
+                    h.rented_type or '',
+                    h.house_owner_name or '',
                     h.house_name,
                     h.house_number,
                     h.house_number_type,
                     h.phone_number,
                     h.blood_group,
+                    h.date_of_birth.strftime('%Y-%m-%d') if h.date_of_birth else '',
                     h.age if h.age is not None else '',
                     h.gender,
                     h.education,
@@ -606,11 +615,15 @@ class ExportHouseSurveyCSVView(APIView):
                     ' ; '.join(members_list),
                     # Section 3
                     'Yes' if h.has_retired_employee else 'No',
+                    h.retired_employee_name or '',
                     h.retired_department or '',
                     h.retired_sector or '',
                     h.retired_designation or '',
                     'Yes' if h.currently_farming else 'No',
+                    h.farming_type or '',
+                    h.farming_crop or '',
                     'Yes' if h.interested_in_farming else 'No',
+                    h.interested_farming_type or '',
                     ', '.join(h.water_sources or []),
                     h.other_water_source or '',
                     'Yes' if h.needs_pipeline_connection else 'No',
@@ -692,4 +705,235 @@ class DownloadGeneratedCSVView(APIView):
             as_attachment=True,
             filename=safe_name,
             content_type='text/csv; charset=utf-8',
+        )
+
+
+# ─────────────────────────────────────────────
+#  Admin Backup: SQL Database + Images Download
+#  GET / POST /api/survey/admin/backup/?type=full|db|sql|images(&direct=true)
+#  GET        /api/survey/admin/backup/download/<filename>/?sig=<signed>
+# ─────────────────────────────────────────────
+
+BACKUP_SIGNER_SALT = 'ward-survey-admin-backup-download'
+BACKUP_LINK_MAX_AGE_SECONDS = 1800  # 30 minutes
+
+
+def _create_sqlite_snapshot(src_db_path, dst_db_path):
+    """Create a live, consistent SQLite snapshot using sqlite3's online backup API."""
+    src_conn = sqlite3.connect(src_db_path)
+    dst_conn = sqlite3.connect(dst_db_path)
+    try:
+        src_conn.backup(dst_conn)
+    finally:
+        dst_conn.close()
+        src_conn.close()
+
+
+def _create_sql_dump(src_db_path, dst_sql_path):
+    """Export the full SQLite database as a UTF-8 .sql text dump."""
+    conn = sqlite3.connect(src_db_path)
+    try:
+        with open(dst_sql_path, 'w', encoding='utf-8') as f:
+            for line in conn.iterdump():
+                f.write(f"{line}\n")
+    finally:
+        conn.close()
+
+
+def _cleanup_old_backups(backup_dir, keep=10):
+    """Keep only the most recent backup files so disk space does not grow unbounded."""
+    try:
+        entries = [
+            os.path.join(backup_dir, name)
+            for name in os.listdir(backup_dir)
+            if os.path.isfile(os.path.join(backup_dir, name))
+        ]
+        entries.sort(key=os.path.getmtime, reverse=True)
+        for old_file in entries[keep:]:
+            try:
+                os.remove(old_file)
+            except OSError:
+                pass
+    except OSError:
+        pass
+
+
+class AdminBackupView(APIView):
+    """
+    Admin-only backup API for downloading the SQLite database, SQL dump, and all uploaded images.
+    - type=full   (default): ZIP containing db.sqlite3 + database_dump.sql + house_photos/ images
+    - type=db              : Consistent SQLite .sqlite3 file snapshot
+    - type=sql             : Plain-text .sql database dump
+    - type=images          : ZIP containing all uploaded images in media/house_photos/
+    - direct=true          : Immediately stream the file download instead of returning JSON
+    """
+    permission_classes = [IsAuthenticated, IsAdminRole]
+
+    def get(self, request):
+        return self._generate_backup(request)
+
+    def post(self, request):
+        return self._generate_backup(request)
+
+    def _generate_backup(self, request):
+        backup_type = (request.query_params.get('type') or request.data.get('type') or 'full').lower().strip()
+        if backup_type not in ('full', 'db', 'sql', 'images'):
+            return Response(
+                {"error": "Invalid backup type. Use 'full', 'db', 'sql', or 'images'."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        db_path = str(settings.DATABASES['default']['NAME'])
+        if backup_type in ('full', 'db', 'sql') and not os.path.exists(db_path):
+            return Response({"error": "SQLite database file not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        backup_dir = os.path.join(settings.BASE_DIR, 'backups')
+        os.makedirs(backup_dir, exist_ok=True)
+        photos_root = os.path.join(settings.MEDIA_ROOT, 'house_photos')
+
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        total_images = 0
+
+        if backup_type == 'db':
+            filename = f"db_backup_{timestamp}.sqlite3"
+            filepath = os.path.join(backup_dir, filename)
+            _create_sqlite_snapshot(db_path, filepath)
+            content_type = 'application/x-sqlite3'
+
+        elif backup_type == 'sql':
+            filename = f"database_dump_{timestamp}.sql"
+            filepath = os.path.join(backup_dir, filename)
+            _create_sql_dump(db_path, filepath)
+            content_type = 'application/sql; charset=utf-8'
+
+        elif backup_type == 'images':
+            filename = f"images_backup_{timestamp}.zip"
+            filepath = os.path.join(backup_dir, filename)
+            with zipfile.ZipFile(filepath, 'w', zipfile.ZIP_DEFLATED) as zf:
+                if os.path.exists(photos_root):
+                    for root, _, files in os.walk(photos_root):
+                        for fname in files:
+                            abs_path = os.path.join(root, fname)
+                            rel_path = os.path.relpath(abs_path, settings.MEDIA_ROOT)
+                            zf.write(abs_path, arcname=rel_path)
+                            total_images += 1
+            content_type = 'application/zip'
+
+        else:  # backup_type == 'full'
+            filename = f"full_backup_{timestamp}.zip"
+            filepath = os.path.join(backup_dir, filename)
+            with tempfile.TemporaryDirectory() as tmpdir:
+                tmp_db = os.path.join(tmpdir, 'db.sqlite3')
+                tmp_sql = os.path.join(tmpdir, 'database_dump.sql')
+                _create_sqlite_snapshot(db_path, tmp_db)
+                _create_sql_dump(db_path, tmp_sql)
+
+                with zipfile.ZipFile(filepath, 'w', zipfile.ZIP_DEFLATED) as zf:
+                    zf.write(tmp_db, arcname='db.sqlite3')
+                    zf.write(tmp_sql, arcname='database_dump.sql')
+                    if os.path.exists(photos_root):
+                        for root, _, files in os.walk(photos_root):
+                            for fname in files:
+                                abs_path = os.path.join(root, fname)
+                                rel_path = os.path.relpath(abs_path, settings.MEDIA_ROOT)
+                                zf.write(abs_path, arcname=rel_path)
+                                total_images += 1
+            content_type = 'application/zip'
+
+        _cleanup_old_backups(backup_dir, keep=10)
+
+        # Direct stream download if ?direct=true
+        if request.query_params.get('direct') == 'true':
+            return FileResponse(
+                open(filepath, 'rb'),
+                as_attachment=True,
+                filename=filename,
+                content_type=content_type,
+            )
+
+        signer = TimestampSigner(salt=BACKUP_SIGNER_SALT)
+        sig = signer.sign(filename)
+        download_url = request.build_absolute_uri(
+            f"/api/survey/admin/backup/download/{filename}/?sig={quote(sig)}"
+        )
+
+        return Response(
+            {
+                "message": "Backup created successfully.",
+                "backup_type": backup_type,
+                "file_name": filename,
+                "file_size_bytes": os.path.getsize(filepath),
+                "total_houses": HouseSurvey.objects.count(),
+                "total_images": total_images,
+                "includes": (
+                    ["db.sqlite3", "database_dump.sql", "house_photos/"]
+                    if backup_type == 'full'
+                    else [filename]
+                ),
+                "link_expires_in_seconds": BACKUP_LINK_MAX_AGE_SECONDS,
+                "download_url": download_url,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+
+class AdminBackupDownloadView(APIView):
+    """
+    Streams a generated backup file.
+    Authorized via EITHER:
+    1) Valid Admin Token header (Authorization: Token <admin_token>), OR
+    2) Valid unexpired signed query parameter (?sig=...) returned by /api/survey/admin/backup/.
+    """
+    permission_classes = [AllowAny]
+
+    def get(self, request, filename):
+        safe_name = os.path.basename(filename)
+        is_admin_header = (
+            request.user
+            and request.user.is_authenticated
+            and getattr(request.user, 'role', None) == 'admin'
+        )
+
+        if not is_admin_header:
+            sig = request.query_params.get('sig')
+            if not sig:
+                return Response(
+                    {"error": "Admin authorization or valid signed download link is required."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            signer = TimestampSigner(salt=BACKUP_SIGNER_SALT)
+            try:
+                unsigned_name = signer.unsign(sig, max_age=BACKUP_LINK_MAX_AGE_SECONDS)
+            except SignatureExpired:
+                return Response(
+                    {"error": "Backup download link has expired. Generate a new backup."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            except BadSignature:
+                return Response(
+                    {"error": "Invalid backup download signature."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            if unsigned_name != safe_name:
+                return Response(
+                    {"error": "Signature does not match requested backup file."},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+
+        filepath = os.path.join(settings.BASE_DIR, 'backups', safe_name)
+        if not os.path.exists(filepath):
+            return Response({"error": "Backup file not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        if safe_name.endswith('.zip'):
+            content_type = 'application/zip'
+        elif safe_name.endswith('.sql'):
+            content_type = 'application/sql; charset=utf-8'
+        else:
+            content_type = 'application/x-sqlite3'
+
+        return FileResponse(
+            open(filepath, 'rb'),
+            as_attachment=True,
+            filename=safe_name,
+            content_type=content_type,
         )

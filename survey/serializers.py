@@ -25,11 +25,22 @@ class HousePhotoSerializer(serializers.ModelSerializer):
         return None
 
 
+class NullableDateField(serializers.DateField):
+    """DateField (yyyy-MM-dd) that treats empty strings as None."""
+    def to_internal_value(self, value):
+        if value in ('', None):
+            return None
+        return super().to_internal_value(value)
+
+
 # ─────────────────────────────────────────────
 #  Family Member Serializer
 # ─────────────────────────────────────────────
 
 class FamilyMemberSerializer(serializers.ModelSerializer):
+    date_of_birth = NullableDateField(
+        format='%Y-%m-%d', input_formats=['%Y-%m-%d'], required=False, allow_null=True
+    )
     education = serializers.CharField(required=False, allow_blank=True, allow_null=True, default='')
     occupation = serializers.CharField(required=False, allow_blank=True, allow_null=True, default='')
     blood_group = serializers.CharField(required=False, allow_blank=True, allow_null=True, default='')
@@ -38,7 +49,7 @@ class FamilyMemberSerializer(serializers.ModelSerializer):
     class Meta:
         model = FamilyMember
         fields = [
-            'id', 'house', 'name', 'age', 'gender',
+            'id', 'house', 'name', 'date_of_birth', 'age', 'gender',
             'education', 'occupation', 'blood_group',
             'willing_to_donate_blood',
         ]
@@ -105,11 +116,16 @@ class HouseholdDetailsSerializer(serializers.Serializer):
     family_head_name = serializers.CharField(max_length=150)
     residence_name = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True, default='')
     residence_type = serializers.CharField(max_length=30, required=False, default='OWNED')
+    rented_type = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True)
+    house_owner_name = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
     house_name = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True, default='')
     house_number = serializers.CharField(max_length=50)
     house_number_type = serializers.CharField(max_length=20, required=False, default='NEW')
     phone_number = serializers.CharField(max_length=25, required=False, allow_blank=True, allow_null=True, default='')
     blood_group = serializers.CharField(max_length=10, required=False, allow_blank=True, allow_null=True, default='')
+    date_of_birth = NullableDateField(
+        format='%Y-%m-%d', input_formats=['%Y-%m-%d'], required=False, allow_null=True
+    )
     age = serializers.IntegerField(required=False, allow_null=True)
     gender = serializers.CharField(max_length=10, required=False, allow_blank=True, allow_null=True, default='')
     education = serializers.CharField(max_length=100, required=False, allow_blank=True, allow_null=True, default='')
@@ -122,6 +138,7 @@ class HouseholdDetailsSerializer(serializers.Serializer):
 
 class RetiredGovEmployeeSerializer(serializers.Serializer):
     has_retired_employee = serializers.BooleanField(required=False, default=False)
+    name = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
     department = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
     sector = serializers.CharField(max_length=50, required=False, allow_blank=True, allow_null=True)
     designation = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
@@ -129,7 +146,10 @@ class RetiredGovEmployeeSerializer(serializers.Serializer):
 
 class AgricultureSerializer(serializers.Serializer):
     currently_farming = serializers.BooleanField(required=False, default=False)
+    farming_type = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
+    farming_crop = serializers.CharField(max_length=255, required=False, allow_blank=True, allow_null=True)
     interested_in_farming = serializers.BooleanField(required=False, default=False)
+    interested_farming_type = serializers.CharField(max_length=150, required=False, allow_blank=True, allow_null=True)
 
 
 class WaterManagementSerializer(serializers.Serializer):
@@ -229,11 +249,14 @@ def build_survey_dict(obj):
             "family_head_name": obj.family_head_name,
             "residence_name": obj.residence_name,
             "residence_type": obj.residence_type,
+            "rented_type": obj.rented_type,
+            "house_owner_name": obj.house_owner_name,
             "house_name": obj.house_name,
             "house_number": obj.house_number,
             "house_number_type": obj.house_number_type,
             "phone_number": obj.phone_number,
             "blood_group": obj.blood_group,
+            "date_of_birth": obj.date_of_birth.strftime('%Y-%m-%d') if obj.date_of_birth else None,
             "age": obj.age,
             "gender": obj.gender,
             "education": obj.education,
@@ -250,6 +273,7 @@ def build_survey_dict(obj):
             {
                 "id": m.id,
                 "name": m.name,
+                "date_of_birth": m.date_of_birth.strftime('%Y-%m-%d') if m.date_of_birth else None,
                 "age": m.age,
                 "gender": m.gender,
                 "education": m.education,
@@ -261,13 +285,17 @@ def build_survey_dict(obj):
         ],
         "retired_government_employee": {
             "has_retired_employee": obj.has_retired_employee,
+            "name": obj.retired_employee_name,
             "department": obj.retired_department,
             "sector": obj.retired_sector,
             "designation": obj.retired_designation,
         },
         "agriculture": {
             "currently_farming": obj.currently_farming,
+            "farming_type": obj.farming_type,
+            "farming_crop": obj.farming_crop,
             "interested_in_farming": obj.interested_in_farming,
+            "interested_farming_type": obj.interested_farming_type,
         },
         "water_management": {
             "water_sources": obj.water_sources or [],
@@ -418,8 +446,9 @@ class HouseSurveyCreateUpdateSerializer(serializers.Serializer):
         if hd is not None:
             for field in [
                 'family_head_name', 'residence_name', 'residence_type',
+                'rented_type', 'house_owner_name',
                 'house_name', 'house_number', 'house_number_type',
-                'phone_number', 'blood_group', 'age', 'gender',
+                'phone_number', 'blood_group', 'date_of_birth', 'age', 'gender',
                 'education', 'occupation', 'willing_to_donate_blood',
             ]:
                 if field in hd:
@@ -444,6 +473,8 @@ class HouseSurveyCreateUpdateSerializer(serializers.Serializer):
         if rge is not None:
             if 'has_retired_employee' in rge:
                 instance.has_retired_employee = rge['has_retired_employee']
+            if 'name' in rge:
+                instance.retired_employee_name = rge['name']
             if 'department' in rge:
                 instance.retired_department = rge['department']
             if 'sector' in rge:
@@ -456,8 +487,14 @@ class HouseSurveyCreateUpdateSerializer(serializers.Serializer):
         if agr is not None:
             if 'currently_farming' in agr:
                 instance.currently_farming = agr['currently_farming']
+            if 'farming_type' in agr:
+                instance.farming_type = agr['farming_type']
+            if 'farming_crop' in agr:
+                instance.farming_crop = agr['farming_crop']
             if 'interested_in_farming' in agr:
                 instance.interested_in_farming = agr['interested_in_farming']
+            if 'interested_farming_type' in agr:
+                instance.interested_farming_type = agr['interested_farming_type']
 
         # 5. water_management
         wm = validated_data.get('water_management')
@@ -549,6 +586,7 @@ class HouseSurveyCreateUpdateSerializer(serializers.Serializer):
                 FamilyMember(
                     house=instance,
                     name=m['name'],
+                    date_of_birth=m.get('date_of_birth'),
                     age=m['age'],
                     gender=m['gender'],
                     education=m.get('education') or '',
@@ -574,6 +612,7 @@ class HouseSurveyCreateUpdateSerializer(serializers.Serializer):
                 FamilyMember(
                     house=instance,
                     name=m['name'],
+                    date_of_birth=m.get('date_of_birth'),
                     age=m['age'],
                     gender=m['gender'],
                     education=m.get('education') or '',

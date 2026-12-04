@@ -10,6 +10,8 @@ from .views import (
     AdminFullReportView,
     ExportHouseSurveyCSVView,
     DownloadGeneratedCSVView,
+    AdminBackupView,
+    AdminBackupDownloadView,
 )
 
 urlpatterns = [
@@ -37,4 +39,8 @@ urlpatterns = [
     # CSV Export & Download Link for Android App
     path('export-csv/', ExportHouseSurveyCSVView.as_view(), name='export-csv'),
     path('download-csv/<str:filename>/', DownloadGeneratedCSVView.as_view(), name='download-csv'),
+
+    # Admin Backup: SQL Database + Images Download
+    path('admin/backup/', AdminBackupView.as_view(), name='admin-backup'),
+    path('admin/backup/download/<str:filename>/', AdminBackupDownloadView.as_view(), name='admin-backup-download'),
 ]

@@ -27,11 +27,14 @@ class HouseSurvey(models.Model):
     family_head_name = models.CharField(max_length=150)
     residence_name = models.CharField(max_length=150, blank=True, default='')
     residence_type = models.CharField(max_length=30, default='OWNED')  # OWNED, RENTED, etc.
+    rented_type = models.CharField(max_length=100, blank=True, null=True)
+    house_owner_name = models.CharField(max_length=150, blank=True, null=True)
     house_name = models.CharField(max_length=150, blank=True, default='')
     house_number = models.CharField(max_length=50)
     house_number_type = models.CharField(max_length=20, default='NEW')  # NEW, OLD
     phone_number = models.CharField(max_length=25, blank=True, default='')
     blood_group = models.CharField(max_length=10, blank=True, default='')
+    date_of_birth = models.DateField(null=True, blank=True)
     age = models.PositiveIntegerField(null=True, blank=True)
     gender = models.CharField(max_length=10, blank=True, default='')  # M, F, T
     education = models.CharField(max_length=100, blank=True, default='')
@@ -46,13 +49,17 @@ class HouseSurvey(models.Model):
 
     # ── 3. Retired Government Employee (retired_government_employee) ──
     has_retired_employee = models.BooleanField(default=False)
+    retired_employee_name = models.CharField(max_length=150, blank=True, null=True)
     retired_department = models.CharField(max_length=150, blank=True, null=True)
     retired_sector = models.CharField(max_length=50, blank=True, null=True)  # GOVERNMENT, PSU
     retired_designation = models.CharField(max_length=150, blank=True, null=True)
 
     # ── 4. Agriculture (agriculture) ──
     currently_farming = models.BooleanField(default=False)
+    farming_type = models.CharField(max_length=150, blank=True, null=True)
+    farming_crop = models.CharField(max_length=255, blank=True, null=True)
     interested_in_farming = models.BooleanField(default=False)
+    interested_farming_type = models.CharField(max_length=150, blank=True, null=True)
 
     # ── 5. Water Management (water_management) ──
     water_sources = models.JSONField(default=list, blank=True)  # ["WELL", "WATER_AUTHORITY", "NEIGHBOUR_WELL", "OTHER"]
@@ -169,6 +176,7 @@ class FamilyMember(models.Model):
         related_name='family_members',
     )
     name = models.CharField(max_length=150)
+    date_of_birth = models.DateField(null=True, blank=True)
     age = models.PositiveIntegerField()
     gender = models.CharField(max_length=10)  # M, F, T
     education = models.CharField(max_length=100, blank=True, default='')
