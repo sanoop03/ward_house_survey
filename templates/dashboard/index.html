@@ -876,12 +876,12 @@
           <span class="method-badge method-POST">POST</span>
           <div>
             <div class="endpoint-path">/api/auth/admin/register/</div>
-            <div class="card-title-text">Register new admin account</div>
+            <div class="card-title-text">Register new admin account — Super Admin token required</div>
           </div>
           <span class="card-chevron">▼</span>
         </div>
         <div class="card-body">
-          <div class="info-note">Public endpoint — no token needed.</div>
+          <div class="info-note"><strong>Super Admin token required.</strong> Login as Super Admin (<code>gregen</code>) first to create new Admin accounts.</div>
           <div class="form-row">
             <div class="form-group"><label>Username <span>*</span></label><input class="form-control" id="ar-username" value="admin" placeholder="admin"/></div>
             <div class="form-group"><label>Email</label><input class="form-control" id="ar-email" type="email" value="admin@wardsurvey.com" placeholder="admin@example.com"/></div>
@@ -1195,7 +1195,7 @@
           <span class="method-badge method-PATCH">PATCH</span>
           <div>
             <div class="endpoint-path">/api/survey/houses/&lt;id&gt;/</div>
-            <div class="card-title-text">Update house survey (Agent, own only)</div>
+            <div class="card-title-text">Update house survey (Admin, Super Admin, or owning Agent)</div>
           </div>
           <span class="card-chevron">▼</span>
         </div>
@@ -1572,10 +1572,11 @@ function updateTokenDisplay() {
   el.textContent = authToken ? authToken : '— not logged in —';
   if (authToken && activeUser) {
     userEl.textContent = `👤 ${activeUser.username}`;
-    const isAdmin = activeUser.role === 'admin';
-    badgeEl.textContent = isAdmin ? 'Admin' : 'Field Agent';
-    badgeEl.style.background = isAdmin ? 'rgba(108,99,255,0.2)' : 'rgba(16,185,129,0.2)';
-    badgeEl.style.color = isAdmin ? '#a78bfa' : '#34d399';
+    const isSuper = activeUser.role === 'super_admin' || activeUser.is_superuser;
+    const isAdmin = activeUser.role === 'admin' || isSuper;
+    badgeEl.textContent = isSuper ? 'Super Admin' : (isAdmin ? 'Admin' : 'Field Agent');
+    badgeEl.style.background = isSuper ? 'rgba(245,158,11,0.2)' : (isAdmin ? 'rgba(108,99,255,0.2)' : 'rgba(16,185,129,0.2)');
+    badgeEl.style.color = isSuper ? '#fbbf24' : (isAdmin ? '#a78bfa' : '#34d399');
   } else if (authToken) {
     userEl.textContent = 'Token Active';
     badgeEl.textContent = 'Authenticated';
@@ -1770,7 +1771,7 @@ async function quickLogin() {
   else toast('Login failed', 'error');
 }
 
-// Admin Register — public endpoint (includeAuth=false)
+// Admin Register — Super Admin token required (includeAuth=true)
 async function adminRegister() {
   const btn = getBtn(); setLoading(btn, true);
   const r = await apiCall('POST', '/api/auth/admin/register/', {
@@ -1781,10 +1782,11 @@ async function adminRegister() {
     first_name: document.getElementById('ar-first').value,
     last_name: document.getElementById('ar-last').value,
     phone: document.getElementById('ar-phone').value,
-  }, false, false);
+  });
   setLoading(btn, false);
   renderResponse('ar-response', r);
-  if (r.ok && r.data.token) { setToken(r.data.token, r.data.user); toast('Admin registered & logged in!', 'success'); }
+  if (r.ok) { toast('Admin created successfully!', 'success'); }
+  else { toast('Admin creation failed (Super Admin token required)', 'error'); }
 }
 
 // Admin Login — public endpoint (includeAuth=false)

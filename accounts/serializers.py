@@ -82,9 +82,9 @@ class UserProfileSerializer(serializers.ModelSerializer):
         model = CustomUser
         fields = [
             'id', 'username', 'email', 'first_name', 'last_name',
-            'phone', 'role', 'is_active', 'created_at',
+            'phone', 'role', 'is_active', 'is_superuser', 'created_at',
         ]
-        read_only_fields = ['id', 'role', 'created_at']
+        read_only_fields = ['id', 'role', 'is_superuser', 'created_at']
 
 
 # ─────────────────────────────────────────────

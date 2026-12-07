@@ -57,10 +57,11 @@ C:\ProgramData\Anaconda3\python.exe manage.py runserver 0.0.0.0:8000
 
 ### Pre-Created Test Accounts
 
-| Role | Username | Password |
-|------|----------|----------|
-| **Admin** | `admin` | `Admin@1234` |
-| **Field Agent** | `agent01` | `Agent@1234` |
+| Role | Username | Password | Permissions |
+|------|----------|----------|-------------|
+| **Super Admin (Default Superuser)** | `gregen` | `gregenadmin@calicut` | Can create Admins + all Admin permissions |
+| **Admin** | `admin` | `Admin@1234` | Manage agents, view/edit/delete surveys & family, export CSV & backup |
+| **Field Agent** | `agent01` | `Agent@1234` | Submit surveys, view/edit own surveys & family |
 
 ---
 
@@ -76,7 +77,7 @@ In Postman, for any protected API:
 |-----|-------|
 | `Authorization` | `Token 9944b09199c62bcf9418ad846dd0e4bbdfc6ee4b` |
 
-> **Warning:** On **Public** endpoints (`admin/login/`, `admin/register/`, `agent/login/`), **uncheck** or remove the `Authorization` header in Postman so an old/expired token is not sent.
+> **Warning:** On **Public** endpoints (`admin/login/`, `agent/login/`), **uncheck** or remove the `Authorization` header in Postman so an old/expired token is not sent. (`admin/register/` requires a **Super Admin** token.)
 
 ### Rule 2: How to Send JSON in Postman
 1. Go to the **Body** tab.
@@ -93,11 +94,14 @@ In Postman, for any protected API:
 
 ## 3. Authentication APIs (Postman Examples & Responses)
 
-### 3.1 Register Admin
+### 3.1 Register Admin *(Super Admin Only)*
+Only the **Super Admin** (`gregen`) can create new Admin accounts. First log in as `gregen` using `POST /api/auth/admin/login/`, then pass that token here.
+
 - **Method:** `POST`
 - **URL:** `<BASE_URL>/api/auth/admin/register/`
 - **Postman Headers:**
-  - `Content-Type`: `application/json` *(No `Authorization` header)*
+  - `Authorization`: `Token <SUPER_ADMIN_TOKEN>`
+  - `Content-Type`: `application/json`
 - **Postman Body (`raw` → `JSON`):**
 ```json
 {
@@ -859,11 +863,11 @@ Returns the full house object (`id`, `field_agent`, `field_agent_name`, `survey`
 
 ---
 
-### 6.3 Update Survey *(Field Agent — Own Survey Only)*
+### 6.3 Update Survey *(Admin, Super Admin, or Owning Field Agent)*
 - **Method:** `PATCH`
 - **URL:** `<BASE_URL>/api/survey/houses/1/`
 - **Postman Headers:**
-  - `Authorization`: `Token <FIELD_AGENT_TOKEN>`
+  - `Authorization`: `Token <ADMIN_OR_AGENT_TOKEN>`
   - `Content-Type`: `application/json`
 - **Postman Body (`raw` → `JSON` — send only the sections you want to update):**
 ```json
@@ -973,9 +977,10 @@ Returns the full house object (`id`, `field_agent`, `field_agent_name`, `survey`
 - **Headers:** `Authorization: Token <TOKEN>`
 - **Return (`200 OK`):** `{"count": 3, "family_members": [ ... ]}`
 
-### 7.3 Update / Delete a Single Family Member
+### 7.3 Update / Delete a Single Family Member *(Admin, Super Admin, or Owning Field Agent)*
 - **Get Detail:** `GET <BASE_URL>/api/survey/family/1/`
 - **Update (`PATCH`):** `PATCH <BASE_URL>/api/survey/family/1/`
+  - Headers: `Authorization: Token <ADMIN_OR_AGENT_TOKEN>`
   ```json
   {
     "occupation": "Teacher",

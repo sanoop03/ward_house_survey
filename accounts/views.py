@@ -12,17 +12,17 @@ from .serializers import (
     UserProfileSerializer,
     FieldAgentDetailSerializer,
 )
-from .permissions import IsAdminRole, IsFieldAgentRole
+from .permissions import IsSuperAdminRole, IsAdminRole, IsFieldAgentRole
 
 
 # ─────────────────────────────────────────────
-#  Admin Registration
+#  Admin Registration (Super Admin only)
 #  POST /api/auth/admin/register/
 # ─────────────────────────────────────────────
 
 class AdminRegisterView(APIView):
-    """Register a new admin account (public — for first-time setup)."""
-    permission_classes = [AllowAny]
+    """Super Admin only: create a new admin account."""
+    permission_classes = [IsAuthenticated, IsSuperAdminRole]
 
     def post(self, request):
         serializer = AdminRegisterSerializer(data=request.data)

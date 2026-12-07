@@ -36,11 +36,11 @@ from accounts.permissions import IsAdminRole
 def get_house_for_user(pk, user):
     """
     Return HouseSurvey if:
-    - user is admin → any house
+    - user is super_admin or admin → any house
     - user is field_agent → only their own houses
     """
     try:
-        if user.role == 'admin':
+        if user.is_admin:
             return HouseSurvey.objects.prefetch_related('photos', 'family_members').select_related('field_agent').get(pk=pk)
         else:
             return HouseSurvey.objects.prefetch_related('photos', 'family_members').select_related('field_agent').get(pk=pk, field_agent=user)
@@ -164,7 +164,7 @@ class HouseSurveyListCreateView(APIView):
     parser_classes = [JSONParser, MultiPartParser, FormParser]
 
     def get(self, request):
-        if request.user.role == 'admin':
+        if request.user.is_admin:
             houses = HouseSurvey.objects.all().select_related('field_agent').prefetch_related('photos', 'family_members')
         else:
             houses = HouseSurvey.objects.filter(field_agent=request.user).select_related('field_agent').prefetch_related('photos', 'family_members')
@@ -178,7 +178,7 @@ class HouseSurveyListCreateView(APIView):
         )
 
     def post(self, request):
-        if request.user.role != 'field_agent':
+        if not request.user.is_field_agent:
             return Response(
                 {"error": "Only field agents can submit house surveys."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -231,12 +231,6 @@ class HouseSurveyDetailView(APIView):
         if not house:
             return Response({"error": "House survey not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        if request.user.role == 'admin':
-            return Response(
-                {"error": "Admins cannot edit house surveys. Only the field agent who created it can."},
-                status=status.HTTP_403_FORBIDDEN,
-            )
-
         serializer = HouseSurveyCreateUpdateSerializer(
             house, data=request.data, partial=partial, context={'request': request}
         )
@@ -255,7 +249,7 @@ class HouseSurveyDetailView(APIView):
         return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
 
     def delete(self, request, pk):
-        if request.user.role != 'admin':
+        if not request.user.is_admin:
             return Response(
                 {"error": "Only admins can delete house surveys."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -327,7 +321,7 @@ class HousePhotoUploadView(APIView):
         if not house:
             return Response({"error": "House survey not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        if request.user.role == 'admin':
+        if request.user.is_admin:
             return Response(
                 {"error": "Only the assigned field agent can add photos."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -386,7 +380,7 @@ class HousePhotoDeleteView(APIView):
         except HousePhoto.DoesNotExist:
             return Response({"error": "Photo not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        if request.user.role == 'field_agent' and photo.house and photo.house.field_agent != request.user:
+        if not request.user.is_admin and photo.house and photo.house.field_agent != request.user:
             return Response({"error": "You can only delete photos from your own surveys."}, status=status.HTTP_403_FORBIDDEN)
 
         photo.photo.delete(save=False)
@@ -410,7 +404,7 @@ class FamilyMemberListCreateView(APIView):
         return Response({"count": house.family_members.count(), "family_members": serializer.data})
 
     def post(self, request, pk):
-        if request.user.role == 'admin':
+        if request.user.is_admin:
             return Response(
                 {"error": "Only field agents can add family members."},
                 status=status.HTTP_403_FORBIDDEN,
@@ -451,7 +445,7 @@ class FamilyMemberDetailView(APIView):
     def get_member(self, pk, user):
         try:
             member = FamilyMember.objects.select_related('house__field_agent').get(pk=pk)
-            if user.role == 'admin' or member.house.field_agent == user:
+            if user.is_admin or member.house.field_agent == user:
                 return member
             return None
         except FamilyMember.DoesNotExist:
@@ -464,8 +458,6 @@ class FamilyMemberDetailView(APIView):
         return Response(FamilyMemberSerializer(member).data)
 
     def patch(self, request, pk):
-        if request.user.role == 'admin':
-            return Response({"error": "Only field agents can edit family members."}, status=status.HTTP_403_FORBIDDEN)
         member = self.get_member(pk, request.user)
         if not member:
             return Response({"error": "Family member not found."}, status=status.HTTP_404_NOT_FOUND)
@@ -479,7 +471,7 @@ class FamilyMemberDetailView(APIView):
         member = self.get_member(pk, request.user)
         if not member:
             return Response({"error": "Family member not found."}, status=status.HTTP_404_NOT_FOUND)
-        if request.user.role == 'field_agent' and member.house.field_agent != request.user:
+        if not request.user.is_admin and member.house.field_agent != request.user:
             return Response({"error": "You can only delete members from your own surveys."}, status=status.HTTP_403_FORBIDDEN)
         member.delete()
         return Response({"message": "Family member deleted successfully."}, status=status.HTTP_204_NO_CONTENT)
@@ -526,7 +518,7 @@ class ExportHouseSurveyCSVView(APIView):
         return self._generate_csv(request)
 
     def _generate_csv(self, request):
-        if request.user.role == 'admin':
+        if request.user.is_admin:
             houses = HouseSurvey.objects.all().select_related('field_agent').prefetch_related('photos', 'family_members')
             agent_id = request.query_params.get('agent_id') or request.data.get('agent_id')
             if agent_id:
@@ -891,7 +883,7 @@ class AdminBackupDownloadView(APIView):
         is_admin_header = (
             request.user
             and request.user.is_authenticated
-            and getattr(request.user, 'role', None) == 'admin'
+            and getattr(request.user, 'is_admin', False)
         )
 
         if not is_admin_header:

@@ -1,8 +1,22 @@
 from rest_framework.permissions import BasePermission
 
 
+class IsSuperAdminRole(BasePermission):
+    """Allow access only to super_admin users."""
+
+    message = "Access restricted to super admin users only."
+
+    def has_permission(self, request, view):
+        return bool(
+            request.user
+            and request.user.is_authenticated
+            and request.user.is_active
+            and request.user.is_super_admin
+        )
+
+
 class IsAdminRole(BasePermission):
-    """Allow access only to users with role='admin'."""
+    """Allow access to both super_admin and admin users."""
 
     message = "Access restricted to admin users only."
 
@@ -11,12 +25,12 @@ class IsAdminRole(BasePermission):
             request.user
             and request.user.is_authenticated
             and request.user.is_active
-            and request.user.role == 'admin'
+            and request.user.is_admin
         )
 
 
 class IsFieldAgentRole(BasePermission):
-    """Allow access only to users with role='field_agent'."""
+    """Allow access only to field_agent users."""
 
     message = "Access restricted to field agents only."
 
@@ -25,5 +39,5 @@ class IsFieldAgentRole(BasePermission):
             request.user
             and request.user.is_authenticated
             and request.user.is_active
-            and request.user.role == 'field_agent'
+            and request.user.is_field_agent
         )
